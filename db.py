@@ -1,26 +1,44 @@
 import os
 import pymysql
 from pymysql import cursors
+from urllib.parse import urlparse
 
-# 从环境变量读取配置，如果没有则使用默认值（方便本地直接运行）
-DB_CONFIG = {
-    'host': os.environ.get('MYSQL_HOST', 'localhost'),
-    'user': os.environ.get('MYSQL_USER', 'root'),
-    'password': os.environ.get('MYSQL_PASSWORD', 'wu200497327'),  # 默认密码保持不变
-    'database': os.environ.get('MYSQL_DATABASE', 'cloud_db'),
-    'charset': 'utf8mb4',
-    'cursorclass': cursors.DictCursor
-}
+def get_db_config():
+    # 优先使用 Railway 提供的 DATABASE_URL
+    database_url = os.environ.get('DATABASE_URL')
+    if database_url:
+        # 解析 mysql://user:password@host:port/database
+        parsed = urlparse(database_url)
+        return {
+            'host': parsed.hostname,
+            'user': parsed.username,
+            'password': parsed.password,
+            'database': parsed.path.lstrip('/'),
+            'port': parsed.port or 3306,
+            'charset': 'utf8mb4',
+            'cursorclass': cursors.DictCursor
+        }
+    else:
+        # 兼容本地开发或手动设置
+        return {
+            'host': os.environ.get('MYSQL_HOST', 'localhost'),
+            'user': os.environ.get('MYSQL_USER', 'root'),
+            'password': os.environ.get('MYSQL_PASSWORD', 'wu200497327'),
+            'database': os.environ.get('MYSQL_DATABASE', 'cloud_db'),
+            'charset': 'utf8mb4',
+            'cursorclass': cursors.DictCursor
+        }
+
+DB_CONFIG = get_db_config()
 
 def get_db_connection():
     return pymysql.connect(**DB_CONFIG)
 
 def init_db():
-    """初始化数据库：创建 users 表、tasks 表，并插入演示用户"""
+    # 保持原有 init_db 逻辑不变
     conn = get_db_connection()
     cursor = conn.cursor()
     
-    # 创建 users 表
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS users (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -29,7 +47,6 @@ def init_db():
         )
     ''')
     
-    # 创建 tasks 表
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS tasks (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -44,7 +61,6 @@ def init_db():
         )
     ''')
     
-    # 插入一个测试用户（如果不存在）
     cursor.execute("SELECT * FROM users WHERE username = 'test'")
     if not cursor.fetchone():
         cursor.execute("INSERT INTO users (username, password) VALUES ('test', '123')")
@@ -52,4 +68,4 @@ def init_db():
     conn.commit()
     cursor.close()
     conn.close()
-    print("数据库初始化完成（users, tasks 表已就绪）")
+    print("数据库初始化完成")
